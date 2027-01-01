@@ -1,0 +1,548 @@
+<!doctype html>
+<html lang="zh-CN" translate="no">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#06080a">
+<title>服务器监控</title>
+<style>
+:root{color-scheme:dark;--green:#60df98;--line:#ffffff12;--dim:#949da7;--bg:#06080a;--muted:#bcc3cb;font:14px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Arial,"PingFang SC","Microsoft Yahei",sans-serif;font-variant-numeric:tabular-nums;color:#f4f7f9;background:var(--bg)}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:auto;padding:0 clamp(12px,3.4vw,48px);max-width:1450px}
+a,button{color:inherit;text-decoration:none}
+button{cursor:pointer;background:none;border:0;padding:0;font:inherit;font-variant-numeric:tabular-nums}
+button:focus-visible,a:focus-visible{outline:2px solid var(--green);outline-offset:3px}
+header,.top,.row,.reading,.routes,.net,.metric,.sub,.details>div{display:flex;align-items:center}
+header{gap:14px;min-height:98px}
+h1,h2,p{margin:0}
+h1,h2,.sub,.label,.details span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+h1{font-size:19px;font-weight:600;letter-spacing:.02em}
+.mark{display:flex;gap:3px;align-items:center;height:32px}
+.mark b{width:3px;height:8px;border-radius:8px;background:var(--green)}
+.mark b:nth-child(2){height:18px}
+.mark b:nth-child(3){height:26px}
+.mark b:nth-child(4){height:14px}
+#stream{margin-left:auto;color:var(--dim);font-size:12px;white-space:nowrap}
+#stream.ok{color:var(--green)}
+.admin,#resume,#back{font-size:13px;color:var(--muted);border:1px solid var(--line);padding:7px 14px;border-radius:20px;white-space:nowrap}
+#resume{color:var(--green)}
+#back{display:inline-block;margin-bottom:15px}
+#notice{color:var(--muted);padding:70px 0;text-align:center}
+#cards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:22px;align-items:start}
+#cards.single{grid-template-columns:1fr;max-width:800px;margin:auto}
+article{--pad:clamp(19px,2vw,30px);container-type:inline-size;min-width:0;border:1px solid #ffffff15;border-radius:26px;padding:var(--pad);background:radial-gradient(ellipse 74% 210px at 7% -6%,#153327a6,transparent),#0c0e12;box-shadow:0 14px 35px #0002}
+article.off{background:#0c0e12;--green:#8c99a1}
+.top{gap:13px;margin-bottom:23px}
+.dot,.led{display:inline-block;flex:none;border-radius:50%}
+.dot{width:9px;height:9px;background:var(--green);box-shadow:0 0 14px #54ed9366}
+.off .dot{box-shadow:none}
+.identity{min-width:0}
+h2{font-weight:600;font-size:20px;letter-spacing:-.03em}
+h2 a:hover,.admin:hover,#back:hover,footer a:hover{color:var(--green)}
+.sub{color:var(--dim);display:block;font-size:13px;margin-top:3px}
+.uptime{flex:none;margin-left:auto;padding:6px 11px;border:1px solid var(--line);border-radius:22px;color:var(--muted);background:#ffffff06;font-size:12px}
+.hero,.panel{border:1px solid var(--line);border-radius:19px;background:#060709e6}
+.hero{padding:20px 21px;display:grid;grid-template-columns:40% 1fr;gap:10px;align-items:center}
+.hero p,.stats p,.metric,.panel .cap,.label,footer{font-size:13px;color:var(--dim)}
+.hero .label{display:block}
+.reading{gap:9px;align-items:baseline;line-height:1.12;margin:6px 0;color:var(--dim)}
+.reading strong{color:#f8fafd;font-size:clamp(40px,11cqw,74px);letter-spacing:-.055em;font-weight:550}
+.reading strong.small{font-size:clamp(27px,7.7cqw,53px)}
+.plot{position:relative;min-width:0}
+canvas{display:block;width:100%;height:106px}
+.empty{position:absolute;inset:0;display:grid;place-items:center;font-size:12px;color:var(--dim);text-align:center}
+.stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:17px;margin:24px 1px}
+.metric,.row,.net,.details>div{justify-content:space-between;gap:4px}
+.metric b{font-weight:500;color:#e2e6eb;font-size:14px}
+.stats p,.metric b{white-space:nowrap}
+.bar{height:4px;background:#ffffff13;border-radius:5px;margin:9px 0;overflow:hidden}
+.bar span{display:block;height:100%;border-radius:inherit;background:var(--green);transition:width .45s}
+.bar.speed{display:flex;gap:3px;background:transparent}
+.speed span{flex:1;background:#7bbaf4}
+.speed span+span{background:#aa94e6}
+article .panels{display:flex;flex-flow:row nowrap;gap:14px}
+article .panels>.panel{flex:1 1 0;width:0;min-width:0}
+.panel{border-radius:17px;padding:16px}
+.cap{margin-bottom:12px}
+.cap small{font-size:12px}
+.route{display:block;width:100%;text-align:left}
+.route+.route{margin-top:13px}
+.net{font-size:14px;color:#ebedf0}
+.net .label{color:#b5bdc5;margin-right:auto}
+.led{width:6px;height:6px;background:var(--c);margin-right:4px}
+.route.selected .label,.route:hover .label{color:white}
+.route.selected .led{box-shadow:0 0 0 3px color-mix(in srgb,var(--c) 17%,transparent)}
+.net b{font-weight:500;white-space:nowrap}
+.loss b{color:var(--green)}
+.net b.bad{color:#ff7e79}
+.tiles{display:flex;gap:3px;margin-top:6px}
+.tiles i{min-width:0;flex:1;border-radius:2px;height:13px;background:#25292e}
+.tiles i.good{background:#46b879}
+.tiles i.warn{background:#f2b354}
+.tiles i.bad{background:#ed6362}
+.details{margin-top:20px;border-top:1px solid var(--line);padding-top:12px}
+.details>div{padding:6px 0;gap:16px}
+.details span:first-child{color:var(--dim);flex:none}
+footer{text-align:center;padding:34px 0;color:#737c86;font-size:12px}
+@media(max-width:1100px){body{max-width:775px}#cards{grid-template-columns:1fr}header{min-height:80px}}
+@media(max-width:560px){article{--pad:16px;border-radius:21px}header{min-height:70px;gap:9px}h1{font-size:16px}.admin,#resume{padding:5px 10px}#stream{font-size:11px}#cards{gap:15px}.mark{gap:2px}.mark b{width:2px}}
+@container(max-width:515px){
+ .top{gap:10px;margin-bottom:16px}h2{font-size:18px}.sub,.uptime{font-size:11px}.uptime{padding:5px 8px}
+ .hero{padding:15px;grid-template-columns:48% 1fr;border-radius:15px;gap:3px}
+ .hero p,.hero .label{font-size:11px}.reading{font-size:12px;gap:6px}.reading strong{font-size:13cqw}
+ canvas{height:85px}.stats{grid-template-columns:repeat(2,minmax(0,1fr));gap:14px 21px;margin:19px 2px}
+ .bar{margin:6px 0}.stats p,.metric{font-size:12px}
+ article .panels{gap:9px}.panel{padding:12px 10px;border-radius:14px}.net,.net .label,.panel .cap{font-size:12px}.cap small{font-size:10px}
+ .led{width:5px;height:5px;margin-right:2px}.tiles{gap:2px}.tiles i{height:11px}
+}
+@container(max-width:315px){article .panels{gap:6px}.panel{padding:10px 7px}.net,.net .label,.panel .cap{font-size:11px}.net{gap:2px}.cap small{font-size:10px}.tiles{gap:1px}.hero{padding:12px}.stats p{font-size:11px}.metric b{font-size:12px}.reading strong{font-size:12cqw}}
+
+.panel,.route,.net,.tiles{min-width:0}
+.cap,.net{white-space:nowrap}
+.net{width:100%}
+.net .led{flex-shrink:0}
+.cap small{color:var(--dim)}
+.tiles{width:100%;height:32px;align-items:center;margin:0 0 -8px;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+.tiles i{pointer-events:none}
+.tiles i.picked{outline:1.5px solid #fff;outline-offset:1px;height:18px;z-index:1}
+.inspector{margin-top:12px;padding:10px 13px;border:1px solid #34433f;border-radius:14px;background:#0f1918;color:#eff8f3;font-size:13px;scroll-margin-block:12px}
+.inspect-top,.inspect-nav,.inspect-values{display:flex;align-items:center;gap:8px}
+.inspect-top b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.inspect-top time{font-size:12px;color:#cdd8d5;white-space:nowrap}
+.inspector button{height:32px;min-width:34px;border-radius:9px;font-size:21px;line-height:1;touch-action:manipulation}
+.inspector button:hover{background:#ffffff12}
+.inspector button:disabled{color:#5d6a69;cursor:default}
+.inspect-top button{margin-left:auto;color:#b2bfbb}
+.inspect-values{gap:14px;padding:5px 0 10px;font-size:15px}
+.inspect-values span{color:#a5b4b0;font-size:12px;margin-right:5px}
+.inspect-values b{font-weight:500}
+.inspect-values .warn{color:#f2b354}
+.inspect-values .bad{color:#ff827e}
+.inspect-values .good{color:var(--green)}
+.inspect-nav{justify-content:space-between;border-top:1px solid #ffffff14;padding-top:7px;font-size:12px;color:#abbcb6}
+.inspect-nav button{background:#ffffff09;color:white}
+.inspect-nav span{text-align:center}
+@container(max-width:340px){
+ .panel .cap{font-size:11px}.cap small{font-size:9px}.cap{gap:1px}
+ .inspect-values{font-size:13px;gap:10px}
+ .inspector{padding:8px}
+ .inspect-nav{font-size:11px;gap:4px}
+ .net .label{flex-shrink:0}
+ .net b{font-size:11px}
+}
+@container(max-width:304px){.cap small{display:none}}
+@container(max-width:250px){
+ .panel{padding-inline:5px}
+ .net{flex-wrap:wrap}.net b{width:100%;text-align:right}
+ .inspect-values,.inspect-top{flex-wrap:wrap}
+}
+
+</style>
+</head>
+<body>
+<header>
+ <i class="mark" aria-hidden="true"><b></b><b></b><b></b><b></b><b></b></i>
+ <h1>服务器监控</h1>
+ <span id="stream" role="status">连接中</span>
+ <button hidden id="resume">继续连接</button>
+ <a class="admin" href="/admin#/admin">管理</a>
+</header>
+<main>
+ <a id="back" href="#/" hidden>‹　全部服务器</a>
+ <div id="verify"></div>
+ <div id="notice">正在读取监控数据…</div>
+ <div id="cards"></div>
+</main>
+<footer><span>Jade 1.5</span> · <a href="https://github.com/huilang-me/CF-Server-Monitor/" rel="noopener noreferrer">Powered by CF-Server-Monitor</a></footer>
+<noscript>请启用 JavaScript 查看面板。</noscript>
+<script>
+(()=>{
+'use strict';
+const $=s=>document.querySelector(s);
+const cards=$('#cards'),statusEl=$('#stream'),notice=$('#notice');
+const lanes=['ct','cu','cm','bd','node_1','node_2','node_3','node_4'];
+const names=['电信','联通','移动','BGP','Node 1','Node 2','Node 3','Node 4'];
+const colors=['#6bb9ff','#ffb16c','#c093ff','#68d4cd','#83ccc0','#9aaee6','#dcb7b7','#eac978'];
+const servers=new Map(),selected=new Map();
+let cfg,flags={},detail='',socket,retryTimer,timeoutTimer,attempts=0,paused=false,epoch=0,proof='',configPromise;
+const enabled=v=>v===true||v==='true'||v===1||v==='1';
+const num=v=>(typeof v==='number'||typeof v==='string'&&v.trim())&&Number.isFinite(+v)&&+v>=0?+v:NaN;
+const valid=v=>Number.isFinite(num(v));
+const sample=v=>v===null||v===-1||v==='-1'?null:valid(v)?+v:undefined;
+const fmt=(v,d=1)=>valid(v)?String(+num(v).toFixed(d)):'—';
+const escape=v=>String(v??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const label=k=>cfg['custom_'+k+'_name']||cfg[k+'_name']||names[lanes.indexOf(k)];
+const stamp=t=>valid(t)?(+t<1e11?+t*1000:+t):0;
+const time=t=>new Date(t).toLocaleTimeString('zh-CN',{hour12:false});
+const reading=(v,u)=>v===null?'超时':valid(v)?num(v).toFixed(1)+u:'—';
+function speed(v){
+ if(!valid(v))return '—';
+ let i=0;while(v>=1024&&i<4){v/=1024;i++}
+ return fmt(v)+' '+['B','KB','MB','GB','TB'][i]+'/s';
+}
+function price(s){
+ if(!enabled(flags.show_price)||!String(s.price??'').trim())return '';
+ if(+s.price===0||+s.price===-1)return '免费';
+ const unit={week:'周',month:'月',quarter:'季',year:'年',half_year:'半年',thirty_days:'30 天',two_years:'2 年',three_years:'3 年',four_years:'4 年',five_years:'5 年'}[s.billing_cycle];
+ return (s.currency||'')+s.price+(unit?'/'+unit:'');
+}
+function metric(key,value,desc,pct){
+ return '<div><div class="metric">'+key+'<b>'+escape(value)+'</b></div>'+
+ (key==='网速'?'<div class="bar speed" title="下行与上行速率占比"><span style="flex:'+ (num(pct)||0) +'"></span><span style="flex:'+ (valid(pct)?100-pct:0) +'"></span></div>':'<div class="bar"><span style="width:'+Math.min(100,num(pct)||0)+'%"></span></div>')+
+ '<p>'+escape(desc)+'</p></div>';
+}
+function storage(name,used,total){
+ const pct=num(used)/num(total)*100;
+ return metric(name,valid(pct)?fmt(pct)+'%':'—',fmt(num(used)/1024,2)+' / '+fmt(num(total)/1024,2)+' GB',pct);
+}
+function graph(canvas,points){
+ const ctx=canvas.getContext('2d'),w=canvas.clientWidth,h=canvas.clientHeight,ratio=Math.min(devicePixelRatio,3);
+ canvas.width=w*ratio;canvas.height=h*ratio;ctx.scale(ratio,ratio);
+ const values=points.map(p=>p.v).filter(valid);
+ canvas.nextElementSibling.hidden=!!values.length;
+ if(!values.length||!w)return;
+ const lo=Math.min(...values),hi=Math.max(...values),span=Math.max(12,hi-lo),mid=(hi+lo)/2;
+ const gradient=ctx.createLinearGradient(0,0,0,h);
+ gradient.addColorStop(0,'rgba(71,214,135,.25)');gradient.addColorStop(1,'rgba(71,214,135,0)');
+ const start=points[0].t,end=points.at(-1).t;
+ const x=p=>5+(end===start?1:(p.t-start)/(end-start))*(w-10);
+ const y=p=>h*.49-(p.v-mid)/span*h*.67;
+ ctx.lineJoin='round';ctx.lineCap='round';
+ let part=[];
+ function flush(){
+  if(!part.length)return;
+  const a=part[0],z=part.at(-1);
+  ctx.beginPath();ctx.moveTo(x(a),y(a));
+  for(const p of part)ctx.lineTo(x(p),y(p));
+  ctx.strokeStyle='#59db8d';ctx.lineWidth=2.2;ctx.stroke();
+  ctx.lineTo(x(z),h);ctx.lineTo(x(a),h);ctx.closePath();ctx.fillStyle=gradient;ctx.fill();
+  if(part.length===1||z===points.at(-1)){
+   ctx.beginPath();ctx.arc(x(z),y(z),3.2,0,2*Math.PI);ctx.fillStyle='#6be89f';ctx.fill();
+  }
+  part=[];
+ }
+ for(const p of points){if(valid(p.v))part.push(p);else flush()}flush();
+ canvas.onpointermove=e=>{
+  const px=e.clientX-canvas.getBoundingClientRect().left;
+  const nearest=points.reduce((a,b)=>Math.abs(x(a)-px)<Math.abs(x(b)-px)?a:b);
+  canvas.title=time(nearest.at||nearest.t)+' · '+reading(nearest.v,' ms');
+ };
+}
+function tone(n,kind){
+ const loss=kind==='loss';
+ return n===undefined?'':n===null||n>=(loss?5:300)?'bad':n>(loss?0:200)?'warn':'good';
+}
+function makePanel(o,kind,keys){
+ const loss=kind==='loss',points=o[kind],unit=loss?'%':' ms',what=loss?'丢包':'延迟';
+ const rows=keys.map(k=>{
+  const i=lanes.indexOf(k),v=sample(o.s[kind+'_'+k]);
+  const tiles=points.map(p=>{
+   const chosen=o.pick?.k===k&&o.pick.t===p.t;
+   return '<i class="'+tone(p[k],kind)+(chosen?' picked':'')+'" data-time="'+p.t+'"></i>';
+  }).join('');
+  const strip=tiles?'<button type="button" class="tiles" data-lane="'+k+'" data-kind="'+kind+'" aria-label="'+escape(label(k))+what+'历史采样，左右方向键切换">'+tiles+'</button>':'';
+  return '<div class="route '+(k===o.key?'selected':'')+'"><button type="button" class="net" data-key="'+k+'" aria-pressed="'+(k===o.key)+'"><i class="led" style="--c:'+colors[i]+'"></i><span class="label">'+escape(label(k))+'</span><b class="'+(v===null||loss&&v>0?'bad':'')+'">'+reading(v,unit)+'</b></button>'+strip+'</div>';
+ }).join('');
+ return '<section class="panel '+kind+'"><div class="row cap">三网回程'+what+'<small>'+(points.length?'6 分钟/格':'当前')+'</small></div>'+rows+'</section>';
+}
+// Keep a snapshot while inspecting, so incoming reports never shift the chosen time.
+function inspect(o,kind,k,index){
+ const series=o[kind],p=series[index];
+ if(!p)return;
+ const dataset={ping:new Map(o.ping.map(r=>[r.t,r])),loss:new Map(o.loss.map(r=>[r.t,r]))};
+ o.pick={kind,k,index,t:p.t,times:series.map(r=>r.t),dataset};
+ showPick(o,true);
+}
+function showPick(o,reveal=false){
+ const box=o.el.querySelector('.inspector'),pick=o.pick;
+ if(!box)return;
+ for(const strip of o.el.querySelectorAll('.tiles')){
+  for(const tile of strip.children)tile.classList.toggle('picked',!!pick&&strip.dataset.lane===pick.k&&+tile.dataset.time===pick.t);
+ }
+ box.hidden=!pick;
+ if(!pick){box.replaceChildren();return}
+ const {k,t,times,index,dataset}=pick;
+ const date=n=>new Date(n).toLocaleDateString('zh-CN',{month:'2-digit',day:'2-digit'});
+ const short=n=>time(n).slice(0,5);
+ const range=short(t)+' – '+short(t+STEP)+' · 6 分钟';
+ const pingAt=dataset.ping.get(t)?.at[k],lossAt=dataset.loss.get(t)?.at[k];
+ const common=pingAt&&lossAt&&pingAt===lossAt;
+ const labelTime=date(t)+(common?' · 取值 '+time(pingAt):'');
+ const value=(kind,name,unit)=>{
+  const row=dataset[kind].get(t),n=row?.[k],at=row?.at[k];
+  return '<div><span>'+name+'</span><b class="'+tone(n,kind)+'">'+(n===undefined?'未采样':reading(n,unit))+'</b>'+(!common&&at?'<small style="display:block">'+time(at)+'</small>':'')+'</div>';
+ };
+ const focused=box.contains(document.activeElement)?document.activeElement.dataset.step:null;
+ box.innerHTML='<div class="inspect-top"><b>'+escape(label(k))+'</b><time>'+labelTime+'</time><button type="button" data-step="0" aria-label="关闭采样详情">×</button></div>'+
+ '<div class="inspect-values">'+value('ping','延迟',' ms')+value('loss','丢包','%')+'</div>'+
+ '<div class="inspect-nav"><button type="button" data-step="-1" aria-label="前六分钟" '+(index===0?'disabled':'')+'>‹</button><span>'+range+'</span><button type="button" data-step="1" aria-label="后六分钟" '+(index===times.length-1?'disabled':'')+'>›</button></div>';
+ if(focused)box.querySelector('[data-step="'+focused+'"]')?.focus({preventScroll:true});
+ if(reveal&&box.getBoundingClientRect().bottom>window.innerHeight){
+  box.scrollIntoView({block:'nearest',inline:'nearest'});
+ }
+}
+function stepPick(o,step){
+ const p=o.pick;if(!p)return;
+ if(!step)o.pick=null;
+ else {p.index=Math.max(0,Math.min(p.times.length-1,p.index+step));p.t=p.times[p.index]}
+ showPick(o);
+}
+function render(o){
+ const {s,el}=o,ts=stamp(s.last_updated||s.timestamp),boot=stamp(s.boot_time);
+ const live=ts?Date.now()-ts<300000:enabled(s.is_online);
+ const up=live?(boot&&boot<Date.now()?'在线 '+((Date.now()-boot)/36e5).toFixed(1)+' h':'在线'):'离线';
+ const keys=lanes.filter(k=>['ping','loss'].some(a=>sample(s[a+'_'+k])!==undefined||o[a].some(p=>sample(p[k])!==undefined)));
+ const k=o.key=keys.includes(selected.get(s.id))?selected.get(s.id):keys.find(k=>sample(s['ping_'+k])!==undefined)||keys[0];
+ const v=sample(s['ping_'+k]),loss=sample(s['loss_'+k]);
+ const points=o.ping.map(p=>({t:p.t,at:p.at[k],v:sample(p[k])}));
+ const vals=points.map(p=>p.v).filter(valid);
+ if(valid(v))vals.push(v);
+ const heroText=[vals.length?'峰值 '+fmt(Math.max(...vals)):'',loss!==undefined?'丢包 '+reading(loss,'%'):''].filter(Boolean).join(' · ');
+ const meta=[s.region,s.server_group,s.tags,price(s)].filter(Boolean).join(' · ');
+ const title=escape(s.name||s.id);
+ const info=[['系统',s.os],['架构',s.arch],['处理器',s.cpu_info],['TCP / UDP',fmt(s.tcp_conn)+' / '+fmt(s.udp_conn)],['最近上报',ts?new Date(ts).toLocaleString('zh-CN'):'—']].filter(r=>r[1]);
+ // Keep tile buttons mounted during high-frequency status updates.
+ const signature=JSON.stringify([keys,k,o.edge,o.enabled]);
+ const reuse=signature===o.signature&&el.querySelector('.panels');
+ o.signature=signature;
+ const focus=el.contains(document.activeElement)?[...el.querySelectorAll('button,a')].indexOf(document.activeElement):-1;
+ el.classList.toggle('off',!live);
+ const body='<div class="top"><i class="dot"></i><div class="identity"><h2>'+(detail?title:'<a href="#/server/'+escape(encodeURIComponent(s.id))+'">'+title+'</a>')+'</h2><p class="sub">'+escape(meta||s.os||'')+'</p></div><span class="uptime">'+up+'</span></div>'+
+ '<div class="hero"><div><span class="label">'+escape((live?'':'最后上报 · ')+(k?label(k)+'回程延迟':'回程延迟'))+'</span><div class="reading"><strong class="'+(v===null||v>=1000?'small':'')+'">'+(v===null?'超时':fmt(v,0))+'</strong>'+(valid(v)?'ms':'')+'</div><p>'+heroText+'</p></div><div class="plot"><canvas aria-label="延迟趋势"></canvas><div class="empty">暂无延迟曲线</div></div></div>'+
+ '<div class="stats">'+metric('CPU',valid(s.cpu)?fmt(s.cpu)+'%':'—',fmt(s.cpu_cores)+' 核 · 负载 '+fmt(String(s.load_avg??'').split(/[ ,]/)[0],2),s.cpu)+storage('内存',s.ram_used,s.ram_total)+storage('硬盘',s.disk_used,s.disk_total)+metric('网速','↓ '+speed(s.net_in_speed),'↑ '+speed(s.net_out_speed),100*num(s.net_in_speed)/(num(s.net_in_speed)+num(s.net_out_speed)))+'</div>'+
+ (keys.length?'<div class="panels">'+makePanel(o,'ping',keys)+makePanel(o,'loss',keys)+'</div><section class="inspector" aria-live="polite" hidden></section>':'')+
+ (detail?'<div class="details">'+info.map(([a,b])=>'<div><span>'+a+'</span><span>'+escape(b)+'</span></div>').join('')+'</div>':'');
+ if(reuse){
+  const temp=document.createElement('template');temp.innerHTML=body;
+  const fresh=temp.content;
+  for(const sel of ['.top','.hero','.stats','.details']){
+   const next=fresh.querySelector(sel);
+   if(next)el.querySelector(sel).replaceWith(next);
+  }
+  const cells=fresh.querySelectorAll('.net b');
+  el.querySelectorAll('.net b').forEach((b,i)=>{
+   if(b.textContent!==cells[i].textContent)b.textContent=cells[i].textContent;
+   b.className=cells[i].className;
+  });
+ }else{
+  el.innerHTML=body;
+  if(o.pick)showPick(o);
+ }
+ if(focus>=0)el.querySelectorAll('button,a')[focus]?.focus({preventScroll:true});
+ graph(el.querySelector('canvas'),points);
+ o.redraw=()=>graph(el.querySelector('canvas'),points);
+ o.dirty=false;o.live=live;
+}
+// One shared, UTC-aligned six-minute timeline for the overview and details.
+// Slot times are boundaries, never a replacement for an observation timestamp.
+const STEP=360000, COUNT=20, timelineCache=new Map();
+const startOf=t=>Math.floor(t/STEP)*STEP;
+function record(o,kind,t,frame,prefix){
+ const slot=startOf(t);
+ if(!t||slot<o.edge-COUNT*STEP||slot>o.edge)return;
+ const observations=o.history[kind];
+ const row=observations.get(slot)||{t:slot,at:{}};
+ let changed=false;
+ for(const k of lanes){
+  const v=sample(frame[prefix+k]);
+  if(v===undefined||t<=(row.at[k]||0))continue;
+  row[k]=v;row.at[k]=t;changed=true;
+ }
+ if(changed)observations.set(slot,row);
+}
+function advance(o,now,init=false){
+ const edge=startOf(now);
+ if(!init&&edge<=o.edge)return;
+ o.edge=edge;
+ for(const kind of ['ping','loss']){
+  const map=o.history[kind];
+  for(const slot of map.keys())if(slot<edge-COUNT*STEP||slot>edge)map.delete(slot);
+  o[kind]=o.enabled?Array.from({length:COUNT},(_,i)=>{
+   const t=edge-(COUNT-i)*STEP;
+   return map.get(t)||{t,at:{}};
+  }):[];
+ }
+ o.dirty=true;
+}
+function mount(s,history){
+ const el=document.createElement('article'),o={s,el};
+ const cached=timelineCache.get(s.id);
+ o.history=cached||{ping:new Map(),loss:new Map()};
+ o.edge=startOf(Date.now());
+ o.enabled=detail?true:enabled(flags.show_three_net_details);
+ if(!o.enabled){o.history.ping.clear();o.history.loss.clear()}
+ if(o.enabled){
+  for(const kind of ['ping','loss']){
+   const rows=detail?history:s[kind];
+   for(const p of rows||[])record(o,kind,stamp(p.ts||p.timestamp),p,detail?kind+'_':'');
+  }
+ }
+ timelineCache.set(s.id,o.history);
+ advance(o,Date.now(),true);
+ el.onpointerdown=()=>{o.touchUntil=Date.now()+750};
+ el.onkeydown=e=>{
+  const strip=e.target.closest('.tiles');
+  if(e.key==='Escape'&&o.pick){stepPick(o,0);return}
+  if(!strip||!['ArrowLeft','ArrowRight'].includes(e.key))return;
+  e.preventDefault();
+  const {kind,lane}=strip.dataset;
+  if(o.pick?.k!==lane||o.pick.kind!==kind)inspect(o,kind,lane,o[kind].length-1);
+  else stepPick(o,e.key==='ArrowLeft'?-1:1);
+ };
+ el.onclick=e=>{
+  if(e.target.closest('.panels,.inspector')){
+   e.preventDefault();
+   e.stopPropagation();
+  }
+  const nav=e.target.closest('[data-step]');
+  if(nav){stepPick(o,+nav.dataset.step);return}
+  const strip=e.target.closest('.tiles');
+  if(strip){
+   const {kind,lane}=strip.dataset;
+   // Include the gaps in the hit area and select the nearest tile center.
+   let index=strip.children.length-1,best=Infinity;
+   if(e.detail)Array.from(strip.children).forEach((tile,i)=>{
+    const r=tile.getBoundingClientRect(),d=Math.abs(e.clientX-r.left-r.width/2);
+    if(d<best){best=d;index=i}
+   });
+   inspect(o,kind,lane,index);return;
+  }
+  const b=e.target.closest('[data-key]');if(!b)return;
+  o.pick=null;o.signature=null;selected.set(s.id,b.dataset.key);render(o);
+ };
+ servers.set(s.id,o);cards.append(el);render(o);
+}
+function merge(o,point){
+ const d=point.data||point.payload||point.metrics;
+ if(!d)return;
+ const t=stamp(point.ts||d.last_updated||d.timestamp)||Date.now();
+ if(t<stamp(o.s.last_updated))return;
+ Object.assign(o.s,d,{last_updated:t,id:o.s.id});o.dirty=true;
+ if(!o.enabled)return;
+ // Real-time packets only contribute to the open slot. Nothing in a completed
+ // cell is overwritten or appended by a live push.
+ advance(o,Date.now());
+ if(startOf(t)!==o.edge||!stamp(point.ts||d.last_updated||d.timestamp))return;
+ for(const kind of ['ping','loss'])record(o,kind,t,d,kind+'_');
+}
+function state(t,ok=false){statusEl.textContent=t;statusEl.classList.toggle('ok',ok)}
+function stop(){
+ clearTimeout(retryTimer);clearTimeout(timeoutTimer);
+ if(socket){const old=socket;socket=null;old.onclose=null;old.close()}
+}
+function pause(reason){
+ paused=true;stop();state(reason);$('#resume').hidden=false;
+}
+function connect(){
+ if(paused||document.hidden||!servers.size)return;
+ stop();state(attempts?'重新连接中':'连接中');
+ const url=new URL('/api/ws',location.origin);
+ url.protocol=location.protocol==='https:'?'wss:':'ws:';
+ url.searchParams.set('subscribe',detail||'all');
+ const ws=socket=new WebSocket(url);
+ ws.onopen=()=>{
+  if(socket!==ws)return;
+  if(!detail)ws.send(JSON.stringify({type:'subscribe',scope:'all',ids:[...servers.keys()]}));
+  state('实时连接',true);
+  if(+cfg.frontend_ws_timeout_minutes>0)timeoutTimer=setTimeout(()=>pause('已暂停'),+cfg.frontend_ws_timeout_minutes*60000);
+ };
+ ws.onmessage=e=>{
+  if(ws!==socket)return;
+  let msg;try{msg=JSON.parse(e.data)}catch{return}
+  if(msg.type==='ping')ws.send(JSON.stringify({type:'pong',ts:msg.ts}));
+  if(msg.type!=='batchUpdate')return;
+  attempts=0;
+  for(const u of msg.updates||[]){
+   const o=servers.get(u.serverId);
+   if(o)for(const p of u.samples||[])merge(o,p);
+  }
+ };
+ ws.onclose=()=>{
+  if(socket!==ws)return;
+  clearTimeout(timeoutTimer);socket=null;
+  if(++attempts>6)return pause('连接中断');
+  state('等待重连');retryTimer=setTimeout(connect,Math.min(30000,1000*2**attempts));
+ };
+}
+async function request(path,extra={}){
+ const headers={...extra};
+ try{const token=localStorage.getItem('jwt_token');if(token)headers.Authorization='Bearer '+token}catch{}
+ if(proof)headers['X-Turnstile-Verified']=proof;
+ const r=await fetch(path,{headers,cache:'no-store',redirect:'error',signal:AbortSignal.timeout(18000)});
+ if(!r.ok)throw Object.assign(new Error('HTTP '+r.status),{code:r.status});
+ return r.json();
+}
+async function verify(){
+ proof='';
+ const node=$('#verify');node.replaceChildren();
+ if(!window.turnstile)await new Promise((resolve,reject)=>{
+  const tag=document.createElement('script');
+  tag.src='https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
+  tag.onload=resolve;tag.onerror=reject;document.head.append(tag);
+ });
+ const token=await new Promise((resolve,reject)=>window.turnstile.render(node,{
+  sitekey:cfg.turnstile_site_key,theme:'dark',callback:resolve,'error-callback':reject
+ }));
+ const data=await request('/api/config',{'X-Turnstile-Token':token});
+ if(!data.turnstile_verified)throw Error('验证失败');
+ proof=data.turnstile_verified;node.replaceChildren();
+}
+async function load(){
+ const id=++epoch;stop();attempts=0;
+ detail=location.hash.replace(/%3A/ig,':').match(/^#\/server\/([a-z0-9_.:-]{1,64})$/i)?.[1]||'';
+ $('#back').hidden=!detail;
+ state('连接中');
+ try{
+  cfg=await (configPromise??=request('/api/config'));
+  if(id!==epoch)return;
+  if(cfg.site_title)document.title=$('h1').textContent=cfg.site_title;
+  $('footer a').title=cfg.version||'';
+  if(enabled(cfg.turnstile_enabled)&&!proof&&!enabled(cfg.verified))await verify();
+  const suffix='?id='+encodeURIComponent(detail);
+  const query=()=>detail?Promise.all([request('/api/server'+suffix),request('/api/history/all'+suffix+'&hours=1').catch(e=>{if([401,403].includes(e.code))throw e;return []})]):Promise.all([request('/api/servers')]);
+  let result;
+  try{result=await query()}catch(e){
+   if(e.code!==403||!cfg.turnstile_site_key)throw e;
+   await verify();result=await query();
+  }
+  if(id!==epoch)return;
+  const [data,history]=result,list=detail?[data]:data.servers;
+  if(!Array.isArray(list))throw Error('数据格式异常');
+  if(!detail){
+   const active=new Set(list.map(s=>s.id));
+   for(const key of timelineCache.keys())if(!active.has(key))timelineCache.delete(key);
+  }
+  flags=data.sysConfig||{};servers.clear();cards.replaceChildren();
+  cards.classList.toggle('single',list.length===1);
+  notice.hidden=!!list.length;notice.textContent='没有可显示的服务器';
+  for(const s of list)mount(s,history);
+  if(list.length)connect();else state('');
+ }catch(e){
+  if(epoch!==id)return;
+  timelineCache.clear();notice.hidden=false;cards.replaceChildren();servers.clear();state('未连接');
+  notice.textContent=e.code===401?'请先点击右上角「管理」登录，再返回此页。':e.code===403?'访问验证未通过，请刷新重试。':'暂时无法读取监控数据，请刷新重试。';
+ }
+}
+setInterval(()=>{
+ if(document.hidden||paused)return;
+ for(const o of servers.values()){
+  const t=stamp(o.s.last_updated||o.s.timestamp);
+  if(o.enabled)advance(o,Date.now());
+  if(o.touchUntil>Date.now())continue;
+  if(o.dirty||(o.live&&t&&Date.now()-t>=300000))render(o);
+ }
+},1000);
+addEventListener('resize',()=>{for(const o of servers.values())o.redraw()});
+addEventListener('hashchange',()=>{cards.replaceChildren();servers.clear();load()});
+document.addEventListener('visibilitychange',()=>{
+ if(document.hidden){stop();state('已暂停')}
+ else if(!paused)load();
+});
+$('#resume').onclick=()=>{paused=false;$('#resume').hidden=true;load()};
+load();
+
+})();
+</script>
+</body>
+</html>
