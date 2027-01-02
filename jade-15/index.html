@@ -101,6 +101,7 @@ footer{text-align:center;padding:34px 0;color:#737c86;font-size:12px}
 .panel,.route,.net,.tiles{min-width:0}
 .cap,.net{white-space:nowrap}
 .net{width:100%}
+.net:disabled{cursor:default;opacity:1}
 .net .led{flex-shrink:0}
 .cap small{color:var(--dim)}
 .tiles{width:100%;height:32px;align-items:center;margin:0 0 -8px;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
@@ -154,7 +155,7 @@ footer{text-align:center;padding:34px 0;color:#737c86;font-size:12px}
  <div id="notice">正在读取监控数据…</div>
  <div id="cards"></div>
 </main>
-<footer><span>Jade 1.5</span> · <a href="https://github.com/huilang-me/CF-Server-Monitor/" rel="noopener noreferrer">Powered by CF-Server-Monitor</a></footer>
+<footer><span>Jade 1.5.1</span> · <a href="https://github.com/huilang-me/CF-Server-Monitor/" rel="noopener noreferrer">Powered by CF-Server-Monitor</a></footer>
 <noscript>请启用 JavaScript 查看面板。</noscript>
 <script>
 (()=>{
@@ -242,7 +243,7 @@ function makePanel(o,kind,keys){
    return '<i class="'+tone(p[k],kind)+(chosen?' picked':'')+'" data-time="'+p.t+'"></i>';
   }).join('');
   const strip=tiles?'<button type="button" class="tiles" data-lane="'+k+'" data-kind="'+kind+'" aria-label="'+escape(label(k))+what+'历史采样，左右方向键切换">'+tiles+'</button>':'';
-  return '<div class="route '+(k===o.key?'selected':'')+'"><button type="button" class="net" data-key="'+k+'" aria-pressed="'+(k===o.key)+'"><i class="led" style="--c:'+colors[i]+'"></i><span class="label">'+escape(label(k))+'</span><b class="'+(v===null||loss&&v>0?'bad':'')+'">'+reading(v,unit)+'</b></button>'+strip+'</div>';
+  return '<div class="route '+(k===o.key?'selected':'')+'"><button type="button" class="net" '+(o.pinned?'disabled ':'')+'data-key="'+k+'" aria-pressed="'+(k===o.key)+'"><i class="led" style="--c:'+colors[i]+'"></i><span class="label">'+escape(label(k))+'</span><b class="'+(v===null||loss&&v>0?'bad':'')+'">'+reading(v,unit)+'</b></button>'+strip+'</div>';
  }).join('');
  return '<section class="panel '+kind+'"><div class="row cap">三网回程'+what+'<small>'+(points.length?'6 分钟/格':'当前')+'</small></div>'+rows+'</section>';
 }
@@ -293,7 +294,9 @@ function render(o){
  const live=ts?Date.now()-ts<300000:enabled(s.is_online);
  const up=live?(boot&&boot<Date.now()?'在线 '+((Date.now()-boot)/36e5).toFixed(1)+' h':'在线'):'离线';
  const keys=lanes.filter(k=>['ping','loss'].some(a=>sample(s[a+'_'+k])!==undefined||o[a].some(p=>sample(p[k])!==undefined)));
- const k=o.key=keys.includes(selected.get(s.id))?selected.get(s.id):keys.find(k=>sample(s['ping_'+k])!==undefined)||keys[0];
+ // Keep DMIT on Telecom even when a report has only other carriers.
+ o.pinned=/^DMIT(?:\s|$)/i.test(String(s.name||s.id).trim());
+ const k=o.key=o.pinned?'ct':keys.includes(selected.get(s.id))?selected.get(s.id):keys.find(k=>sample(s['ping_'+k])!==undefined)||keys[0];
  const v=sample(s['ping_'+k]),loss=sample(s['loss_'+k]);
  const points=o.ping.map(p=>({t:p.t,at:p.at[k],v:sample(p[k])}));
  const vals=points.map(p=>p.v).filter(valid);
@@ -303,7 +306,7 @@ function render(o){
  const title=escape(s.name||s.id);
  const info=[['系统',s.os],['架构',s.arch],['处理器',s.cpu_info],['TCP / UDP',fmt(s.tcp_conn)+' / '+fmt(s.udp_conn)],['最近上报',ts?new Date(ts).toLocaleString('zh-CN'):'—']].filter(r=>r[1]);
  // Keep tile buttons mounted during high-frequency status updates.
- const signature=JSON.stringify([keys,k,o.edge,o.enabled]);
+ const signature=JSON.stringify([keys,k,o.edge,o.enabled,o.pinned]);
  const reuse=signature===o.signature&&el.querySelector('.panels');
  o.signature=signature;
  const focus=el.contains(document.activeElement)?[...el.querySelectorAll('button,a')].indexOf(document.activeElement):-1;
@@ -408,7 +411,7 @@ function mount(s,history){
    });
    inspect(o,kind,lane,index);return;
   }
-  const b=e.target.closest('[data-key]');if(!b)return;
+  const b=e.target.closest('[data-key]');if(!b||o.pinned)return;
   o.pick=null;o.signature=null;selected.set(s.id,b.dataset.key);render(o);
  };
  servers.set(s.id,o);cards.append(el);render(o);
